@@ -64,6 +64,9 @@ function dataStruct = load_interval_data(dataStruct, dataSource, paths, opts, su
             dataStruct.spikeTimes = spikeData.spikeTimes;
             dataStruct.spikeClusters = spikeData.spikeClusters;
             dataStruct.spikeData = spikeData;
+            if isfield(spikeData, 'alignParams') && ~isempty(spikeData.alignParams)
+                dataStruct.alignParams = spikeData.alignParams;
+            end
             dataStruct.dataMat = [];
             dataStruct.areaLabels = spikeData.neuronAreas;
             dataStruct.opts = opts;

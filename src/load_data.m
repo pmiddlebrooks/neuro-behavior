@@ -116,8 +116,7 @@ switch dataType
         if ~exist(spikeTimesPath, 'file')
             error('spike_times.npy not found in %s', searchPath);
         end
-        spikeTimes = readNPY(spikeTimesPath);
-        spikeTimes = double(spikeTimes) / opts.fsSpike;
+        spikeSamples = double(readNPY(spikeTimesPath));
         
         % Check for spike_clusters.npy
         spikeClustersPath = fullfile(searchPath, 'spike_clusters.npy');
@@ -132,8 +131,21 @@ switch dataType
             acceptedIds = ci.cluster_id;
         end
         keepSpikes = ismember(spikeClusters, acceptedIds);
-        spikeTimes = spikeTimes(keepSpikes);
+        spikeSamples = spikeSamples(keepSpikes);
         spikeClusters = spikeClusters(keepSpikes);
+
+        % np_clock_freq is the spike sample rate from params.py (typically
+        % 30 kHz), read per session. Collect windows below use the aligned
+        % clock when an alignment file is present (0 = sync burst).
+        alignParams = read_alignment_parameters(sessionFolder);
+        if ~isempty(alignParams)
+            alignParams.npClockFreqHz = read_spike_sampling_rate(sessionFolder);
+            spikeTimes = realign_spike_times(spikeSamples, alignParams);
+            fprintf('Realigned spike times to the sync-burst zero at %.0f Hz (%s)\n', ...
+                alignParams.npClockFreqHz, alignParams.filePath);
+        else
+            spikeTimes = spikeSamples / opts.fsSpike;
+        end
 
         % Drop extra spikes within 1.5 ms on the same unit (good, mua, or real)
         [spikeTimes, spikeClusters] = filter_isi_violations(spikeTimes, spikeClusters);
@@ -158,6 +170,7 @@ switch dataType
         data.ci = ci;
         data.spikeTimes = spikeTimes;
         data.spikeClusters = spikeClusters;
+        data.alignParams = alignParams;
 
     case 'lfp'
         data = readmatrix(fullfile(sessionFolder, 'lfp.txt'));
@@ -303,12 +316,22 @@ function data = load_behavior_bouts(boutFile, opts)
 % Goal:
 %   Return the same bout table as the frame-wise behavior_labels path:
 %   absolute StartTime (s), Dur (s), ID, Name, Valid. IDs are 1..n in order
-%   of first appearance in the file.
+%   of first appearance in the file. When alignment/alignment_parameters.txt
+%   is present, start_s and end_s are rezeroed onto the neural sync burst
+%   before the collect window is applied.
 
 fprintf('Loading behavior bouts: %s\n', boutFile);
 boutTable = read_delimited_table(boutFile, ',');
 startS = boutTable.start_s(:);
 endS = boutTable.end_s(:);
+
+% Camera start_s/end_s -> neural seconds after the sync burst, when aligned.
+alignParams = read_alignment_parameters(session_folder_from_behavior_file(boutFile));
+if ~isempty(alignParams)
+    [startS, endS] = realign_bout_times(startS, endS, alignParams);
+    fprintf('Realigned bout times to the sync-burst zero (%s)\n', ...
+        alignParams.filePath);
+end
 behaviorNames = boutTable.behavior;
 if isstring(behaviorNames)
     behaviorNames = cellstr(behaviorNames);
@@ -351,5 +374,26 @@ if isempty(data) || ~isfield(opts, 'minActTime') || ~isfield(opts, 'minNoRepeatT
     data.Valid = ones(height(data), 1);
 else
     data.Valid = behavior_selection(data, opts);
+end
+if ~isempty(alignParams)
+    data.Properties.UserData = alignParams;
+end
+end
+
+function sessionFolder = session_folder_from_behavior_file(behaviorFile)
+% SESSION_FOLDER_FROM_BEHAVIOR_FILE - Session dir that holds alignment/
+%
+% Variables:
+%   behaviorFile - Path to bouts.csv (session/behavior/ or session root)
+%
+% Goal:
+%   alignment_parameters.txt lives in <session>/alignment, while bouts.csv
+%   lives in <session>/behavior or, rarely, the session root.
+
+[parentDir, parentName] = fileparts(fileparts(behaviorFile));
+if strcmpi(parentName, 'behavior')
+    sessionFolder = parentDir;
+else
+    sessionFolder = fileparts(behaviorFile);
 end
 end

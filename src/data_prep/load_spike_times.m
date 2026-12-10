@@ -191,6 +191,10 @@ function spikeData = load_spike_times_kilosort(dataPath, sessionName, opts)
     spikeData.totalTime = opts.collectEnd - opts.collectStart;
     spikeData.collectStart = opts.collectStart;
     spikeData.collectEnd = opts.collectEnd;
+    spikeData.alignParams = [];
+    if isfield(data, 'alignParams')
+        spikeData.alignParams = data.alignParams;
+    end
 end
 
 function spikeData = load_spike_times_semicircle(paths, sessionName, opts)
