@@ -16,9 +16,9 @@ function alignParams = read_alignment_parameters(sessionFolder)
 %   spike_neural_from_start = spike_np_tick / np_clock_freq - neural_start_s
 %   camera_time = camera_burst_center_s + neural_from_burst * slope
 % neural_start_s is neural_burst_center_s. np_clock_freq is not in this file.
-% It is the spike sampling rate, read from params.py (sample_rate) by
-% read_spike_sampling_rate and stored on alignParams.npClockFreqHz before
-% realign_spike_times. spike_np_tick is the sample index in spike_times.npy.
+% It is the spike sampling rate, 30 kHz (opts.fsSpike), stored on
+% alignParams.npClockFreqHz before realign_spike_times. spike_np_tick is
+% the sample index in spike_times.npy.
 
 alignParams = [];
 if nargin < 1 || isempty(sessionFolder)

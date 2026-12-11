@@ -134,12 +134,12 @@ switch dataType
         spikeSamples = spikeSamples(keepSpikes);
         spikeClusters = spikeClusters(keepSpikes);
 
-        % np_clock_freq is the spike sample rate from params.py (typically
-        % 30 kHz), read per session. Collect windows below use the aligned
-        % clock when an alignment file is present (0 = sync burst).
+        % np_clock_freq is the spike sample rate, 30 kHz (opts.fsSpike).
+        % Collect windows below use the aligned clock when an alignment
+        % file is present (0 = sync burst).
         alignParams = read_alignment_parameters(sessionFolder);
         if ~isempty(alignParams)
-            alignParams.npClockFreqHz = read_spike_sampling_rate(sessionFolder);
+            alignParams.npClockFreqHz = opts.fsSpike;
             spikeTimes = realign_spike_times(spikeSamples, alignParams);
             fprintf('Realigned spike times to the sync-burst zero at %.0f Hz (%s)\n', ...
                 alignParams.npClockFreqHz, alignParams.filePath);

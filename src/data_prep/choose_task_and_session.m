@@ -66,17 +66,17 @@ sessionName = 'ag112321_2';
 subjectName = 'ey9166';
 sessionName = 'ey9166_2026_03_19';  % 
 sessionName = 'ey9166_2026_03_24';  % 
-% sessionName = 'ey9166_2026_03_26';  % 
+sessionName = 'ey9166_2026_03_26';  % 
 % sessionName = 'ey9166_2026_03_27';  % 
-sessionName = 'ey9166_2026_10_15';  % 
+% sessionName = 'ey9166_2026_10_15';  % 
 % sessionName = 'ey9166_2026_10_16';  % 
-sessionName = 'ey9166_2026_10_18';  % 
+% sessionName = 'ey9166_2026_10_18';  % 
  
 % Archimedes
-% subjectName = 'ey9387';
-% sessionName = 'ey9387_2026_05_03';  % 
-% sessionName = 'ey9387_2026_05_04';  % 
-% sessionName = 'ey9387_2026_05_06';  % 
+subjectName = 'ey9387';
+sessionName = 'ey9387_2026_05_03';  % 
+sessionName = 'ey9387_2026_05_04';  % 
+sessionName = 'ey9387_2026_05_06';  % 
 % sessionName = 'ey9387_2026_05_08';  % Don't use: depths all weird
 % sessionName = 'ey9387_2026_05_11';  % Don't use: depths are all weird - looks like only a small portion of M56/M23
 
@@ -98,7 +98,7 @@ subjectName = 'ey9166';
 sessionName =  'ey9166_2026_04_02';
 sessionName =  'ey9166_2026_04_03';
 % sessionName =  'ey9166_2026_04_04';
-% sessionName =  'ey9166_2026_04_07';
+sessionName =  'ey9166_2026_04_07';
 % sessionName =  'ey9166_2026_04_09';
 % 
 % ey9887 interval sessions don't have LFP files yet
