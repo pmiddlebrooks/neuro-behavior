@@ -14,7 +14,8 @@ function sleepResult = lfp_sleep_detector(sessionType, subjectName, sessionName,
 %   deltaBand        - [fLow fHigh] in Hz (default [0.5 4])
 %   collectStart     - Analysis start (s from session onset; default 0)
 %   collectEnd       - Analysis end (s); [] = through the loaded LFP
-%   makePlot         - If true (default), plot power, the threshold, and the histogram
+%   makePlot         - If true (default), plot power, a bout ethogram through
+%                      the end of the loaded LFP, and the histogram
 %
 % Goal:
 %   Mark sleep in a spontaneous session so those epochs can be left out of
@@ -715,13 +716,14 @@ end
 end
 
 function plot_sleep_detection(sleepResult)
-% PLOT_SLEEP_DETECTION - Delta power, sleep bouts, and the bimodal histogram
+% PLOT_SLEEP_DETECTION - Delta power, bout ethogram, and the bimodal histogram
 %
 % Variables:
 %   sleepResult - Output of lfp_sleep_detector
 %
 % Goal:
 %   Top: log10 delta power, the threshold, and final sleep bouts.
+%   Middle: behavior ethogram from bouts, clipped to the loaded LFP.
 %   Bottom: the histogram the threshold was taken from.
 
 logRaw = log10(sleepResult.deltaPower);
@@ -736,11 +738,12 @@ if yPad == 0
 end
 yLim = [min(yVals) - yPad, max(yVals) + yPad];
 
-fig = figure('Color', 'w', 'Position', [120 80 960 640], ...
+fig = figure('Color', 'w', 'Position', [120 40 960 820], ...
     'Name', sprintf('LFP sleep | %s | %s', sleepResult.sessionName, sleepResult.brainArea));
-tileLayout = tiledlayout(fig, 2, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
+% Power and histogram take two rows each; the ethogram is the thin middle row.
+tileLayout = tiledlayout(fig, 5, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
 
-axTime = nexttile(tileLayout);
+axTime = nexttile(tileLayout, [2 1]);
 hold(axTime, 'on');
 for iSeg = 1:size(sleepResult.sleepSegments, 1)
     t0 = sleepResult.sleepSegments(iSeg, 1);
@@ -771,10 +774,14 @@ title(axTime, sprintf('%s%s | sleep %.1f%% | min bout %.0f s', ...
     titlePrefix, sleepResult.brainArea, 100 * sleepResult.sleepFraction, ...
     sleepResult.minSegmentLength), 'Interpreter', 'none');
 legend(axTime, 'Location', 'northeast');
-set(axTime, 'Box', 'off', 'TickDir', 'out', 'FontSize', 11);
+set(axTime, 'Box', 'off', 'TickDir', 'out', 'FontSize', 11, 'XTickLabel', []);
 grid(axTime, 'on');
+xlim(axTime, [sleepResult.collectStart, sleepResult.collectEnd]);
 
-axHist = nexttile(tileLayout);
+axEth = nexttile(tileLayout, [1 1]);
+plot_lfp_bout_ethogram(axEth, sleepResult);
+
+axHist = nexttile(tileLayout, [2 1]);
 bar(axHist, sleepResult.histogramCenters, sleepResult.histogramCounts, 1, ...
     'FaceColor', [0.75 0.75 0.82], 'EdgeColor', 'none');
 hold(axHist, 'on');
@@ -796,4 +803,163 @@ set(axHist, 'Box', 'off', 'TickDir', 'out', 'FontSize', 11);
 
 sgtitle(tileLayout, sprintf('%s | %s | shaded = sleep', ...
     sleepResult.sessionName, sleepResult.sessionType), 'Interpreter', 'none');
+linkaxes([axTime, axEth], 'x');
+end
+
+function plot_lfp_bout_ethogram(ax, sleepResult)
+% PLOT_LFP_BOUT_ETHOGRAM - Behavior strip on the LFP time base
+%
+% Variables:
+%   ax          - Middle axes, linked in x to the delta-power trace
+%   sleepResult - collectStart / collectEnd are the loaded LFP window
+%
+% Goal:
+%   Draw bouts.csv (or behavior labels) only through the end of the LFP
+%   that was scored. Later bouts are left out so the strip matches the
+%   power trace.
+
+tStart = sleepResult.collectStart;
+tEnd = sleepResult.collectEnd;
+boutTable = load_bouts_through_lfp(sleepResult, tStart, tEnd);
+
+hold(ax, 'on');
+if isempty(boutTable) || height(boutTable) < 1 || ~ismember('Name', boutTable.Properties.VariableNames)
+    text(ax, mean([tStart tEnd]), 0.5, 'no bouts', ...
+        'HorizontalAlignment', 'center', 'FontSize', 9, 'Color', [0.45 0.45 0.45]);
+    legendHandles = gobjects(0);
+else
+    names = boutTable.Name;
+    if isstring(names)
+        names = cellstr(names);
+    elseif ischar(names)
+        names = cellstr(names);
+    end
+    names = names(:);
+    startS = boutTable.StartTime(:);
+    endS = startS + boutTable.Dur(:);
+    keep = isfinite(startS) & isfinite(endS) & endS > tStart & startS <= tEnd;
+    startS = max(startS(keep), tStart);
+    endS = min(endS(keep), tEnd);
+    names = names(keep);
+    positive = endS > startS;
+    startS = startS(positive);
+    endS = endS(positive);
+    names = names(positive);
+
+    [labelNames, ~, labelIds] = unique(names, 'stable');
+    labelColors = colors_for_bout_labels(labelNames);
+    legendHandles = gobjects(numel(labelNames), 1);
+    for iLabel = 1:numel(labelNames)
+        inLabel = labelIds == iLabel;
+        legendHandles(iLabel) = fill_bout_rectangles(ax, startS(inLabel), ...
+            endS(inLabel), labelColors(iLabel, :), labelNames{iLabel});
+    end
+    fprintf('Ethogram: %d bouts through LFP end %.1f s (%d labels)\n', ...
+        numel(startS), tEnd, numel(labelNames));
+end
+hold(ax, 'off');
+xlim(ax, [tStart, tEnd]);
+ylim(ax, [0 1]);
+xlabel(ax, 'Time (s)');
+ylabel(ax, 'Behavior');
+set(ax, 'YTick', [], 'Box', 'off', 'TickDir', 'out', 'FontSize', 11);
+if ~isempty(legendHandles)
+    legend(ax, legendHandles, 'Location', 'eastoutside', 'Interpreter', 'none');
+end
+end
+
+function boutTable = load_bouts_through_lfp(sleepResult, tStart, tEnd)
+% LOAD_BOUTS_THROUGH_LFP - Bout table clipped to the loaded LFP
+%
+% Variables:
+%   sleepResult - Session identity (type, subject, session name)
+%   tStart      - LFP start (s)
+%   tEnd        - LFP end (s); bouts after this are dropped
+%
+% Goal:
+%   Read behavior/bouts.csv (or behavior_labels) for this session and keep
+%   only the interval the LFP covers. Alignment, when the session has it,
+%   is applied inside load_data before that window.
+%
+% Returns:
+%   boutTable - StartTime, Dur, Name; empty when the session has no ethogram
+
+boutTable = table();
+dataPath = session_parent_path(sleepResult.sessionType, sleepResult.subjectName);
+if isempty(dataPath)
+    warning('lfp_sleep_detector:NoBoutPath', ...
+        'No data path for session type %s.', sleepResult.sessionType);
+    return;
+end
+
+opts = neuro_behavior_options();
+opts.dataPath = dataPath;
+opts.sessionName = sleepResult.sessionName;
+opts.collectStart = tStart;
+opts.collectEnd = tEnd;
+opts.fsBhv = 60;
+try
+    boutTable = load_data(opts, 'behavior');
+catch ME
+    warning('lfp_sleep_detector:NoBouts', ...
+        'No bouts through %.1f s for %s: %s', tEnd, sleepResult.sessionName, ME.message);
+end
+end
+
+function dataPath = session_parent_path(sessionType, subjectName)
+% SESSION_PARENT_PATH - Folder that contains the session directory
+%
+% Variables:
+%   sessionType - spontaneous, interval, reach, semicircle, or schall
+%   subjectName - Subject folder when the task stores sessions that way
+%
+% Returns:
+%   dataPath - Parent passed to load_data as opts.dataPath; '' if unknown
+
+paths = get_paths();
+switch lower(sessionType)
+    case 'spontaneous'
+        dataPath = fullfile(paths.spontaneousDataPath, subjectName);
+    case 'interval'
+        dataPath = fullfile(paths.intervalDataPath, subjectName);
+    case 'reach'
+        dataPath = paths.reachDataPath;
+    case 'semicircle'
+        dataPath = fullfile(paths.semicircleDataPath, subjectName);
+    case 'schall'
+        dataPath = paths.schallDataPath;
+    otherwise
+        dataPath = '';
+end
+end
+
+function hFill = fill_bout_rectangles(ax, startS, endS, faceColor, displayName)
+% FILL_BOUT_RECTANGLES - One color for every bout of one behavior
+%
+% Variables:
+%   ax          - Ethogram axes
+%   startS      - Bout starts (s)
+%   endS        - Bout ends (s)
+%   faceColor   - 1x3 RGB
+%   displayName - Legend text
+%
+% Goal:
+%   fill() uses the RGB color as the face. Each column is one bout.
+%
+% Returns:
+%   hFill - Patch handle for the legend
+
+if isempty(startS)
+    hFill = fill(ax, nan, nan, faceColor, 'EdgeColor', 'none');
+    set(hFill, 'DisplayName', displayName);
+    return;
+end
+patchX = [startS(:), endS(:), endS(:), startS(:)]';
+patchY = repmat([0; 0; 1; 1], 1, numel(startS));
+hFill = fill(ax, patchX, patchY, faceColor, 'EdgeColor', 'none');
+if numel(hFill) > 1
+    set(hFill(2:end), 'HandleVisibility', 'off');
+    hFill = hFill(1);
+end
+set(hFill, 'DisplayName', displayName);
 end
