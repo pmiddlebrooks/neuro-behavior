@@ -8,21 +8,33 @@ function [startSAligned, endSAligned] = realign_bout_times(startS, endS, alignPa
 %                 cameraBurstCenterS, neuralBurstCenterS)
 %
 % Goal:
-%   Put bout edges on the same zero as realign_spike_times. The alignment
-%   file maps a neural offset from the burst onto camera time:
-%       camera_s = camera_burst_center_s + neural_from_burst * slope
-%   Inverting that puts camera bout times on the neural burst zero:
-%       bout_neural_from_start = (bout_s - camera_burst_center_s) / slope
+%   Put bout edges on the same clock as realign_spike_times.
+%   fivePulseBurst rezeros at the burst:
+%       bout = (bout_s - camera_burst_center_s) / slope
+%   firstSyncPulse maps camera time onto seconds from the first neural sample,
+%   using the file's camera equation with neural_start_s = 0:
+%       bout = neural_burst_center_s + (bout_s - camera_burst_center_s) / slope
 %
 % Returns:
-%   startSAligned - Bout starts in seconds after the sync burst
-%   endSAligned   - Bout ends in seconds after the sync burst
+%   startSAligned - Bout starts on the spike clock for this procedure
+%   endSAligned   - Bout ends on that same clock
 
 if nargin < 3 || isempty(alignParams)
   error('realign_bout_times:MissingParams', ...
     'alignParams from read_alignment_parameters is required.');
 end
 
-startSAligned = (startS - alignParams.cameraBurstCenterS) / alignParams.slope;
-endSAligned = (endS - alignParams.cameraBurstCenterS) / alignParams.slope;
+startFromAnchor = (startS - alignParams.cameraBurstCenterS) / alignParams.slope;
+endFromAnchor = (endS - alignParams.cameraBurstCenterS) / alignParams.slope;
+switch alignParams.procedure
+  case 'firstSyncPulse'
+    startSAligned = alignParams.neuralBurstCenterS + startFromAnchor;
+    endSAligned = alignParams.neuralBurstCenterS + endFromAnchor;
+  case 'fivePulseBurst'
+    startSAligned = startFromAnchor;
+    endSAligned = endFromAnchor;
+  otherwise
+    error('realign_bout_times:UnknownProcedure', ...
+      'Unknown alignment procedure "%s".', alignParams.procedure);
+end
 end

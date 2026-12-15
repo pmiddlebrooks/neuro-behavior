@@ -10,15 +10,23 @@ function alignParams = read_alignment_parameters(sessionFolder)
 %
 % Returns:
 %   alignParams - Struct with slope, cameraBurstCenterS, neuralBurstCenterS,
-%                 and filePath. [] when the file is absent.
+%                 procedure, neuralStartS, and filePath. [] when the file
+%                 is absent.
 %
-% File equations (comments in alignment_parameters.txt):
+% Both file versions write the same equations:
 %   spike_neural_from_start = spike_np_tick / np_clock_freq - neural_start_s
-%   camera_time = camera_burst_center_s + neural_from_burst * slope
-% neural_start_s is neural_burst_center_s. np_clock_freq is not in this file.
-% It is the spike sampling rate, 30 kHz (opts.fsSpike), stored on
-% alignParams.npClockFreqHz before realign_spike_times. spike_np_tick is
-% the sample index in spike_times.npy.
+%   camera_time = camera_burst_center_s
+%                 + (spike_neural_from_start - neural_burst_center_s) * slope
+% np_clock_freq is 30 kHz (opts.fsSpike), set on npClockFreqHz before
+% realign_spike_times. spike_np_tick is the sample index in spike_times.npy.
+%
+% procedure 'fivePulseBurst' (comment: confirmed 5-pulse start burst):
+%   neural_start_s is neural_burst_center_s, so both streams are rezeroed
+%   at that burst.
+% procedure 'firstSyncPulse' (comment: first matched sync pulse, neural
+%   start = first sample of the probe/neural clock file):
+%   neural_start_s is 0 on the spike_times.npy clock. Spikes stay in seconds
+%   from that first sample. Bout times are mapped onto that same clock.
 
 alignParams = [];
 if nargin < 1 || isempty(sessionFolder)
@@ -64,9 +72,51 @@ if parsed.slope == 0
     'alignment slope is 0 in %s', paramFile);
 end
 
+[procedure, neuralStartS] = alignment_file_procedure(rawText, parsed.neural_burst_center_s);
+
 alignParams = struct();
 alignParams.slope = parsed.slope;
 alignParams.cameraBurstCenterS = parsed.camera_burst_center_s;
 alignParams.neuralBurstCenterS = parsed.neural_burst_center_s;
+alignParams.procedure = procedure;
+alignParams.neuralStartS = neuralStartS;
 alignParams.filePath = paramFile;
+end
+
+function [procedure, neuralStartS] = alignment_file_procedure(rawText, neuralBurstCenterS)
+% ALIGNMENT_FILE_PROCEDURE - Which alignment_parameters.txt instructions apply
+%
+% Variables:
+%   rawText             - Full text of alignment_parameters.txt
+%   neuralBurstCenterS  - neural_burst_center_s from that file
+%
+% Goal:
+%   A confirmed 5-pulse burst uses that burst as neural_start_s.
+%   A first-sync-pulse file uses the first neural sample as neural_start_s
+%   (0 on spike_times.npy). "No 5-pulse" is checked first so that phrase
+%   is not read as a confirmed burst.
+%
+% Returns:
+%   procedure    - 'fivePulseBurst' or 'firstSyncPulse'
+%   neuralStartS - Seconds subtracted from spike_np_tick / np_clock_freq
+
+textLower = lower(rawText);
+noFivePulse = contains(textLower, 'no 5-pulse');
+confirmedBurst = contains(textLower, 'confirmed 5-pulse');
+firstSample = contains(textLower, 'first sample of the');
+firstPulse = contains(textLower, 'first matched sync');
+
+if noFivePulse || firstSample || firstPulse
+  procedure = 'firstSyncPulse';
+  neuralStartS = 0;
+  return;
+end
+if confirmedBurst
+  procedure = 'fivePulseBurst';
+  neuralStartS = neuralBurstCenterS;
+  return;
+end
+error('read_alignment_parameters:UnknownProcedure', ...
+  ['alignment_parameters.txt is neither a confirmed 5-pulse burst nor a ', ...
+   'first-sync-pulse file.']);
 end

@@ -136,13 +136,14 @@ switch dataType
 
         % np_clock_freq is the spike sample rate, 30 kHz (opts.fsSpike).
         % Collect windows below use the aligned clock when an alignment
-        % file is present (0 = sync burst).
+        % file is present. Zero is the 5-pulse burst or the first spike
+        % sample, depending on the file's procedure.
         alignParams = read_alignment_parameters(sessionFolder);
         if ~isempty(alignParams)
             alignParams.npClockFreqHz = opts.fsSpike;
             spikeTimes = realign_spike_times(spikeSamples, alignParams);
-            fprintf('Realigned spike times to the sync-burst zero at %.0f Hz (%s)\n', ...
-                alignParams.npClockFreqHz, alignParams.filePath);
+            fprintf('Realigned spike times (%s) at %.0f Hz (%s)\n', ...
+                alignParams.procedure, alignParams.npClockFreqHz, alignParams.filePath);
         else
             spikeTimes = spikeSamples / opts.fsSpike;
         end
@@ -317,20 +318,21 @@ function data = load_behavior_bouts(boutFile, opts)
 %   Return the same bout table as the frame-wise behavior_labels path:
 %   absolute StartTime (s), Dur (s), ID, Name, Valid. IDs are 1..n in order
 %   of first appearance in the file. When alignment/alignment_parameters.txt
-%   is present, start_s and end_s are rezeroed onto the neural sync burst
-%   before the collect window is applied.
+%   is present, start_s and end_s are mapped onto the spike clock (5-pulse
+%   burst zero, or seconds from the first neural sample) before the collect
+%   window is applied.
 
 fprintf('Loading behavior bouts: %s\n', boutFile);
 boutTable = read_delimited_table(boutFile, ',');
 startS = boutTable.start_s(:);
 endS = boutTable.end_s(:);
 
-% Camera start_s/end_s -> neural seconds after the sync burst, when aligned.
+% Camera start_s/end_s -> the spike clock for this alignment file, when present.
 alignParams = read_alignment_parameters(session_folder_from_behavior_file(boutFile));
 if ~isempty(alignParams)
     [startS, endS] = realign_bout_times(startS, endS, alignParams);
-    fprintf('Realigned bout times to the sync-burst zero (%s)\n', ...
-        alignParams.filePath);
+    fprintf('Realigned bout times (%s) (%s)\n', ...
+        alignParams.procedure, alignParams.filePath);
 end
 behaviorNames = boutTable.behavior;
 if isstring(behaviorNames)
