@@ -41,7 +41,13 @@ if ~behavior_file_available(sessionFolder)
   return;
 end
 
+if isfield(dataStruct, 'spikeTimes') && ~isempty(dataStruct.spikeTimes)
+  opts.spikeNeuralFromStart = dataStruct.spikeTimes(:);
+end
 dataBhv = load_data(opts, 'behavior');
+if isfield(opts, 'spikeNeuralFromStart')
+  opts = rmfield(opts, 'spikeNeuralFromStart');
+end
 
 collectStartBhv = 0;
 if isfield(opts, 'collectStart') && ~isempty(opts.collectStart)

@@ -13,20 +13,19 @@ function alignParams = read_alignment_parameters(sessionFolder)
 %                 procedure, neuralStartS, and filePath. [] when the file
 %                 is absent.
 %
-% Both file versions write the same equations:
+% np_clock_freq is 30 kHz (opts.fsSpike), set on npClockFreqHz before
+% align_neural_and_camera_times. spike_np_tick is the sample index in
+% spike_times.npy. That function applies both file lines when an alignment
+% file exists:
 %   spike_neural_from_start = spike_np_tick / np_clock_freq - neural_start_s
 %   camera_time = camera_burst_center_s
-%                 + (spike_neural_from_start - neural_burst_center_s) * slope
-% np_clock_freq is 30 kHz (opts.fsSpike), set on npClockFreqHz before
-% realign_spike_times. spike_np_tick is the sample index in spike_times.npy.
+%     + (spike_neural_from_start - neural_burst_center_s) * slope
+% The spike load passes sample indices. The behavior load passes the
+% resulting spikeNeuralFromStart (opts.spikeNeuralFromStart) with start_s
+% and end_s, which are camera_time, and places those edges on the spike clock.
 %
-% procedure 'fivePulseBurst' (comment: confirmed 5-pulse start burst):
-%   neural_start_s is neural_burst_center_s, so both streams are rezeroed
-%   at that burst.
-% procedure 'firstSyncPulse' (comment: first matched sync pulse, neural
-%   start = first sample of the probe/neural clock file):
-%   neural_start_s is 0 on the spike_times.npy clock. Spikes stay in seconds
-%   from that first sample. Bout times are mapped onto that same clock.
+% procedure 'fivePulseBurst': neural_start_s is neural_burst_center_s.
+% procedure 'firstSyncPulse': neural_start_s is 0 (first spike sample).
 
 alignParams = [];
 if nargin < 1 || isempty(sessionFolder)

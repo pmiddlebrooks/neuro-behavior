@@ -136,12 +136,13 @@ switch dataType
 
         % np_clock_freq is the spike sample rate, 30 kHz (opts.fsSpike).
         % Collect windows below use the aligned clock when an alignment
-        % file is present. Zero is the 5-pulse burst or the first spike
-        % sample, depending on the file's procedure.
+        % file is present. align_neural_and_camera_times applies both file
+        % equations. Here only spike samples are passed; bout edges are
+        % aligned later and receive these spike times.
         alignParams = read_alignment_parameters(sessionFolder);
         if ~isempty(alignParams)
             alignParams.npClockFreqHz = opts.fsSpike;
-            spikeTimes = realign_spike_times(spikeSamples, alignParams);
+            spikeTimes = align_neural_and_camera_times(spikeSamples, [], [], alignParams);
             fprintf('Realigned spike times (%s) at %.0f Hz (%s)\n', ...
                 alignParams.procedure, alignParams.npClockFreqHz, alignParams.filePath);
         else
@@ -318,19 +319,24 @@ function data = load_behavior_bouts(boutFile, opts)
 %   Return the same bout table as the frame-wise behavior_labels path:
 %   absolute StartTime (s), Dur (s), ID, Name, Valid. IDs are 1..n in order
 %   of first appearance in the file. When alignment/alignment_parameters.txt
-%   is present, start_s and end_s are mapped onto the spike clock (5-pulse
-%   burst zero, or seconds from the first neural sample) before the collect
-%   window is applied.
+%   is present, times are put on that file's clock before the collect
+%   window. start_s/end_s are camera_time. They are placed on the spike
+%   clock with spike_neural_from_start from the spike load.
 
 fprintf('Loading behavior bouts: %s\n', boutFile);
 boutTable = read_delimited_table(boutFile, ',');
 startS = boutTable.start_s(:);
 endS = boutTable.end_s(:);
 
-% Camera start_s/end_s -> the spike clock for this alignment file, when present.
-alignParams = read_alignment_parameters(session_folder_from_behavior_file(boutFile));
+% camera_time uses spike_neural_from_start from the spike load, not from bout times.
+sessionFolder = session_folder_from_behavior_file(boutFile);
+alignParams = read_alignment_parameters(sessionFolder);
 if ~isempty(alignParams)
-    [startS, endS] = realign_bout_times(startS, endS, alignParams);
+    alignParams.npClockFreqHz = opts.fsSpike;
+    alignParams.spikeNeuralFromStart = spike_neural_from_start_for_bouts( ...
+        sessionFolder, alignParams, opts);
+    [~, startS, endS] = align_neural_and_camera_times([], startS, endS, alignParams);
+    alignParams = rmfield(alignParams, 'spikeNeuralFromStart');
     fprintf('Realigned bout times (%s) (%s)\n', ...
         alignParams.procedure, alignParams.filePath);
 end
@@ -380,6 +386,39 @@ end
 if ~isempty(alignParams)
     data.Properties.UserData = alignParams;
 end
+end
+
+function spikeNeuralFromStart = spike_neural_from_start_for_bouts(sessionFolder, alignParams, opts)
+% SPIKE_NEURAL_FROM_START_FOR_BOUTS - Spike clock carried into bout alignment
+%
+% Variables:
+%   sessionFolder - Session directory that holds spike_times.npy
+%   alignParams   - Alignment struct with npClockFreqHz set
+%   opts          - May contain spikeNeuralFromStart from the earlier spike load
+%
+% Goal:
+%   align_neural_and_camera_times already ran on spike_times.npy during the
+%   spike load. Use that vector. If this behavior load is on its own, run
+%   that function on spike_times.npy here. Never treat bout times as spike samples.
+%
+% Returns:
+%   spikeNeuralFromStart - Spike times in seconds after neural_start_s
+
+if isfield(opts, 'spikeNeuralFromStart') && ~isempty(opts.spikeNeuralFromStart)
+    spikeNeuralFromStart = opts.spikeNeuralFromStart(:);
+    return;
+end
+
+spikePath = fullfile(sessionFolder, 'spike_times.npy');
+if ~isfile(spikePath)
+    error('load_data:NoSpikeTimesForAlignment', ...
+        ['Bout alignment needs spike_neural_from_start from ', ...
+        'align_neural_and_camera_times. spike_times.npy was not found in %s, ', ...
+        'and opts.spikeNeuralFromStart was empty.'], ...
+        sessionFolder);
+end
+spikeSamples = double(readNPY(spikePath));
+spikeNeuralFromStart = align_neural_and_camera_times(spikeSamples, [], [], alignParams);
 end
 
 function sessionFolder = session_folder_from_behavior_file(behaviorFile)

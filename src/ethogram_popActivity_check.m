@@ -2,8 +2,9 @@
 %
 % Edit the session settings below, then run this script. Spikes and bouts
 % load through load_session_data, so a session that has
-% alignment/alignment_parameters.txt is rezeroed to the sync burst before
-% the plot. t = 0 on both axes is that common start when alignment ran.
+% alignment/alignment_parameters.txt is aligned before the plot.
+% Spikes are spike_neural_from_start from the spike load. Bout times are
+% placed on that same clock with the camera line in alignment_parameters.txt.
 %
 % Each distinct behavior string in bouts.csv gets an integer and a color,
 % in order of first appearance. "inactive" is drawn gray.
@@ -312,7 +313,7 @@ fprintf('Bouts: %.3f to %.3f s (%d bouts)\n', ...
 
 if isfield(dataStruct, 'alignParams') && ~isempty(dataStruct.alignParams)
   alignParams = dataStruct.alignParams;
-  fprintf('Alignment applied (%s)\n', alignParams.filePath);
+  fprintf('Alignment applied (%s, %s)\n', alignParams.procedure, alignParams.filePath);
   fprintf('  neural burst %.6f s, camera burst %.6f s, slope %.8f, sample rate %.0f Hz\n', ...
     alignParams.neuralBurstCenterS, alignParams.cameraBurstCenterS, ...
     alignParams.slope, alignParams.npClockFreqHz);

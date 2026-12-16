@@ -135,7 +135,13 @@ if ~isfield(opts, 'fsBhv') || isempty(opts.fsBhv)
     opts.fsBhv = 60;
 end
 
+if isfield(dataStruct, 'spikeTimes') && ~isempty(dataStruct.spikeTimes)
+    opts.spikeNeuralFromStart = dataStruct.spikeTimes(:);
+end
 dataBhv = load_data(opts, 'behavior');
+if isfield(opts, 'spikeNeuralFromStart')
+    opts = rmfield(opts, 'spikeNeuralFromStart');
+end
 collectStartBhv = 0;
 if isfield(opts, 'collectStart') && ~isempty(opts.collectStart)
     collectStartBhv = opts.collectStart;
