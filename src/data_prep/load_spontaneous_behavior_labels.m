@@ -8,9 +8,9 @@ function dataStruct = load_spontaneous_behavior_labels(dataStruct, opts)
 % Goal:
 %   Call this after a spike-only spontaneous load when behavior is needed.
 %   load_spontaneous_data does not read behavior files. Accepts
-%   behavior_labels*.csv or bouts.csv (start_s, end_s). A session with
-%   alignment/alignment_parameters.txt has those bout times rezeroed in
-%   load_data.
+%   behavior_labels*.csv or bouts.csv (start_frame, end_frame, start_s, end_s).
+%   A session with alignment/alignment_parameters.txt maps those frames onto
+%   the ephys clock in load_data.
 
 if nargin < 1 || isempty(dataStruct)
   error('load_spontaneous_behavior_labels:MissingData', 'dataStruct is required.');

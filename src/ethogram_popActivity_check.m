@@ -3,13 +3,12 @@
 % Edit the session settings below, then run this script. Spikes and bouts
 % load through load_session_data, so a session that has
 % alignment/alignment_parameters.txt is aligned before the plot.
-% Spikes are spike_neural_from_start from the spike load. Bout times are
-% placed on that same clock with the camera line in alignment_parameters.txt.
+% Spikes and bout frames are seconds from the first neural-clock sample.
+% Bout frames use the camera-timestamp line in alignment_parameters.txt.
 %
 % Each distinct behavior string in bouts.csv gets an integer and a color,
 % in order of first appearance. "inactive" is drawn gray.
 %
-% Spike realignment uses np_clock_freq = 30 kHz (opts.fsSpike).
 % popActivity is the population rate (spikes/s) for brainArea. Use a single
 % area (M23, M56, DS, VS) or a merge such as M23M56. '' uses every loaded neuron.
 
@@ -282,7 +281,7 @@ end
 
 function report_alignment(dataStruct, subjectName, sessionName, brainArea, nNeurons, ...
     tStart, tEnd, popTime, labelNames)
-% REPORT_ALIGNMENT - Print whether spikes and bouts share the sync-burst zero
+% REPORT_ALIGNMENT - Print whether spikes and bouts share the ephys clock
 %
 % Variables:
 %   dataStruct  - Loaded session
@@ -314,9 +313,14 @@ fprintf('Bouts: %.3f to %.3f s (%d bouts)\n', ...
 if isfield(dataStruct, 'alignParams') && ~isempty(dataStruct.alignParams)
   alignParams = dataStruct.alignParams;
   fprintf('Alignment applied (%s, %s)\n', alignParams.procedure, alignParams.filePath);
-  fprintf('  neural burst %.6f s, camera burst %.6f s, slope %.8f, sample rate %.0f Hz\n', ...
+  fsReportHz = NaN;
+  if isfield(alignParams, 'clockMap') && isstruct(alignParams.clockMap) ...
+      && isfield(alignParams.clockMap, 'fsHz')
+    fsReportHz = alignParams.clockMap.fsHz;
+  end
+  fprintf('  neural burst %.6f s, camera burst %.6f s, slope %.8f, neural rate %.4f Hz\n', ...
     alignParams.neuralBurstCenterS, alignParams.cameraBurstCenterS, ...
-    alignParams.slope, alignParams.npClockFreqHz);
+    alignParams.slope, fsReportHz);
 else
   fprintf('No alignment file applied. Spike and bout times stay on their recording clocks.\n');
 end
