@@ -7,8 +7,10 @@ function [eventTimes, eventTypes, trials] = load_interval_beam_break_events( ...
 %   minLeaveSec                     - Min confirmed leave duration (s); default 0.1
 %
 % Goal:
-%   Parse revised_interval_*.csv and return session-relative outcome times for
-%   correct (REWARD) and error (ERROR) beam breaks, matching interval_session_performance.
+%   Parse revised_interval_*.csv and return outcome times for correct (REWARD)
+%   and error (ERROR) beam breaks. When alignment/alignment_parameters.txt
+%   exists, those times are ephys seconds (alignment_interval_task_events).
+%   Otherwise they stay session-relative, matching interval_session_performance.
 %
 % Returns:
 %   eventTimes - Outcome times (s), sorted
@@ -28,6 +30,7 @@ end
 csvPath = find_interval_csv(sessionDir);
 fprintf('Loading interval log: %s\n', csvPath);
 logTable = parse_interval_log(csvPath);
+logTable = alignment_interval_task_events(logTable, sessionDir);
 trials = extract_interval_trials(logTable, minLeaveSec);
 
 eventTimes = trials.outcomeTimeSec(:);
@@ -97,7 +100,8 @@ function trials = extract_interval_trials(logTable, minLeaveSec)
 % EXTRACT_INTERVAL_TRIALS - Segment ERROR/REWARD trials from event log
 %
 % Goal: For each ERROR or post-training REWARD, record poke time since last leave
-% and session-relative outcome time (same logic as interval_session_performance).
+% and the outcome time. Poke time stays a task-clock duration. Outcome time
+% uses timestampEphysS when alignment_interval_task_events added it.
 
 minLeaveMs = minLeaveSec * 1000;
 
@@ -118,6 +122,11 @@ eventNames = logTable.event;
 timestampsMs = logTable.timestampMs;
 eventValues = logTable.value;
 nEvents = height(logTable);
+if ismember('timestampEphysS', logTable.Properties.VariableNames)
+  outcomeClockS = logTable.timestampEphysS;
+else
+  outcomeClockS = (timestampsMs - sessionOriginMs) / 1000;
+end
 
 for eventIdx = 1:nEvents
   eventTimeMs = timestampsMs(eventIdx);
@@ -143,7 +152,7 @@ for eventIdx = 1:nEvents
     if timerArmed && ~isnan(leaveTimeMs)
       trialTypes(end + 1, 1) = "error"; %#ok<AGROW>
       pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-      outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+      outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
     end
     timerArmed = false;
     leaveTimeMs = NaN;
@@ -153,7 +162,7 @@ for eventIdx = 1:nEvents
     elseif timerArmed && ~isnan(leaveTimeMs)
       trialTypes(end + 1, 1) = "correct"; %#ok<AGROW>
       pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-      outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+      outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
     end
     timerArmed = false;
     leaveTimeMs = NaN;

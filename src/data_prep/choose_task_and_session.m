@@ -67,9 +67,9 @@ subjectName = 'ey9166';
 sessionName = 'ey9166_2026_03_19';  % 
 % sessionName = 'ey9166_2026_03_24';  % 
 % sessionName = 'ey9166_2026_03_26';  % 
-sessionName = 'ey9166_2026_03_27';  % 
+% sessionName = 'ey9166_2026_03_27';  % 
 % sessionName = 'ey9166_2026_10_15';  % 
-sessionName = 'ey9166_2026_10_16';  % 
+% sessionName = 'ey9166_2026_10_16';  % 
 % sessionName = 'ey9166_2026_10_18';  % 
  
 % Archimedes
@@ -96,19 +96,19 @@ subjectName = 'ey9290';
 
 subjectName = 'ey9166';
 sessionName =  'ey9166_2026_04_02';
-sessionName =  'ey9166_2026_04_03';
+% sessionName =  'ey9166_2026_04_03';
 % sessionName =  'ey9166_2026_04_04';
-sessionName =  'ey9166_2026_04_07';
+% sessionName =  'ey9166_2026_04_07';
 % sessionName =  'ey9166_2026_04_09';
 % 
 % ey9887 interval sessions don't have LFP files yet
-% subjectName = 'ey9387';
-% sessionName =  'ey9387_2026_05_19';
+subjectName = 'ey9387';
+sessionName =  'ey9387_2026_05_19';
 % sessionName =  'ey9387_2026_05_20';
-% sessionName =  'ey9387_2026_05_21';
-% sessionName =  'ey9387_2026_05_22';
-% sessionName =  'ey9387_2026_05_25';
-% sessionName =  'ey9387_2026_05_26';
+sessionName =  'ey9387_2026_05_21';
+sessionName =  'ey9387_2026_05_22';
+sessionName =  'ey9387_2026_05_25';
+sessionName =  'ey9387_2026_05_26';
 % sessionName =  'ey9387_2026_05_27';
 % sessionName =  'ey9387_2026_05_28';
 % sessionName =  'ey9387_2026_06_01';

@@ -1062,6 +1062,11 @@ validRows = ~isnan(timestampMs) & eventNames ~= "" & ~ismissing(eventNames);
 logTable = table(timestampMs(validRows), eventNames(validRows), eventValues(validRows), ...
   'VariableNames', {'timestampMs', 'event', 'value'});
 logTable = sortrows(logTable, 'timestampMs');
+intervalDir = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'interval_timing_task');
+if isfolder(intervalDir)
+  addpath(intervalDir);
+end
+logTable = alignment_interval_task_events(logTable, sessionDir);
 trials = extract_interval_trials(logTable, minLeaveSec);
 eventTimes = trials.outcomeTimeSec(:);
 eventTypes = trials.type(:);
@@ -1087,6 +1092,11 @@ eventNames = logTable.event;
 timestampsMs = logTable.timestampMs;
 eventValues = logTable.value;
 leaveConfirmStartMs = NaN;
+if ismember('timestampEphysS', logTable.Properties.VariableNames)
+  outcomeClockS = logTable.timestampEphysS;
+else
+  outcomeClockS = (timestampsMs - sessionOriginMs) / 1000;
+end
 
 for eventIdx = 1:height(logTable)
   eventTimeMs = timestampsMs(eventIdx);
@@ -1110,7 +1120,7 @@ for eventIdx = 1:height(logTable)
     if timerArmed && ~isnan(leaveTimeMs)
       trialTypes(end + 1, 1) = "error"; %#ok<AGROW>
       pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-      outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+      outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
     end
     timerArmed = false;
     leaveTimeMs = NaN;
@@ -1120,7 +1130,7 @@ for eventIdx = 1:height(logTable)
     elseif timerArmed && ~isnan(leaveTimeMs)
       trialTypes(end + 1, 1) = "correct"; %#ok<AGROW>
       pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-      outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+      outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
     end
     timerArmed = false;
     leaveTimeMs = NaN;

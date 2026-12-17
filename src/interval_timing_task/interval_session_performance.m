@@ -13,7 +13,8 @@ function logTable = interval_session_performance(subjectName, sessionName, sessi
 % Narrowed accuracy uses trials with poke time in [sessionInterval - 2, sessionInterval + 3] s.
 %
 % Returns:
-%   logTable - Parsed event table (timestampMs, event, value)
+%   logTable - Parsed event table (timestampMs, event, value). timestampEphysS
+%              is added when the session has an alignment file.
 
     if nargin < 3 || isempty(sessionInterval)
         sessionInterval = 5;   % sec; default matches INTERVAL_DURATION in Revised_Interval_Timing_Code_Processing.ino
@@ -42,6 +43,7 @@ function logTable = interval_session_performance(subjectName, sessionName, sessi
     csvPath = find_interval_csv(sessionDir);
     fprintf('Loading interval log: %s\n', csvPath);
     logTable = parse_interval_log(csvPath);
+    logTable = alignment_interval_task_events(logTable, sessionDir);
     sessionDurationMin = (max(logTable.timestampMs) - min(logTable.timestampMs)) / 1000 / 60;
     fprintf('Session duration: %.1f min\n', sessionDurationMin);
 
@@ -180,6 +182,11 @@ function trials = extract_interval_trials(logTable, minLeaveSec)
     timestampsMs = logTable.timestampMs;
     eventValues = logTable.value;
     nEvents = height(logTable);
+    if ismember('timestampEphysS', logTable.Properties.VariableNames)
+        outcomeClockS = logTable.timestampEphysS;
+    else
+        outcomeClockS = (timestampsMs - sessionOriginMs) / 1000;
+    end
 
     for eventIdx = 1:nEvents
         eventTimeMs = timestampsMs(eventIdx);
@@ -205,7 +212,7 @@ function trials = extract_interval_trials(logTable, minLeaveSec)
             if timerArmed && ~isnan(leaveTimeMs)
                 trialTypes(end + 1, 1) = "error"; %#ok<AGROW>
                 pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-                outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+                outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
             end
             timerArmed = false;
             leaveTimeMs = NaN;
@@ -215,7 +222,7 @@ function trials = extract_interval_trials(logTable, minLeaveSec)
             elseif timerArmed && ~isnan(leaveTimeMs)
                 trialTypes(end + 1, 1) = "correct"; %#ok<AGROW>
                 pokeTimesSec(end + 1, 1) = (eventTimeMs - leaveTimeMs) / 1000; %#ok<AGROW>
-                outcomeTimesSec(end + 1, 1) = (eventTimeMs - sessionOriginMs) / 1000; %#ok<AGROW>
+                outcomeTimesSec(end + 1, 1) = outcomeClockS(eventIdx); %#ok<AGROW>
             end
             timerArmed = false;
             leaveTimeMs = NaN;
@@ -241,8 +248,13 @@ function fig = plot_interval_session_performance(logTable, trials, subjectName, 
 %
 % Goal: Four-panel figure of reward rate, trial completion rate, trial outcomes, and distribution
 
-    rewardTimesSec = logTable.timestampMs(logTable.event == "REWARD") / 1000;
-    sessionEndSec = max(logTable.timestampMs) / 1000;
+    if ismember('timestampEphysS', logTable.Properties.VariableNames)
+        rewardTimesSec = logTable.timestampEphysS(logTable.event == "REWARD");
+        sessionEndSec = max(logTable.timestampEphysS);
+    else
+        rewardTimesSec = logTable.timestampMs(logTable.event == "REWARD") / 1000;
+        sessionEndSec = max(logTable.timestampMs) / 1000;
+    end
     timeBinsSec = (0:rateBinSec:sessionEndSec)';
     if numel(timeBinsSec) < 2
         timeBinsSec = [0; rateBinSec];
