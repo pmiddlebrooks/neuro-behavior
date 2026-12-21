@@ -1,13 +1,13 @@
 function colors = colors_for_bout_labels(labelNames)
-% COLORS_FOR_BOUT_LABELS - RGB color for each bout behavior name
+% COLORS_FOR_BOUT_LABELS - RGB color for each bout behavior name or id
 %
 % Variables:
-%   labelNames - Cell array or string array of behavior labels (one per row
-%                of the color matrix). Names are matched ignoring case.
+%   labelNames - Cell array or string array of behavior labels, or integer
+%                ids from bout_label_id_map. Names are matched ignoring case.
 %
 % Goal:
 %   Assign a fixed color to each behavior in the current bout vocabulary.
-%   A name that is not in the list is light gray.
+%   A name or id that is not in the list is light gray.
 %
 % Returns:
 %   colors - [nLabel x 3] RGB, rows in 0..1, same order as labelNames
@@ -23,9 +23,17 @@ function colors = colors_for_bout_labels(labelNames)
 %   right turn            pink
 %   eating                brown
 
-if isstring(labelNames)
+if isnumeric(labelNames) || islogical(labelNames)
+  srcDir = fileparts(mfilename('fullpath'));
+  if exist('bout_label_id_map', 'file') ~= 2
+    addpath(srcDir);
+  end
+  [~, labelNames] = bout_label_id_map(labelNames);
+elseif isstring(labelNames)
   labelNames = cellstr(labelNames);
 elseif ischar(labelNames)
+  labelNames = cellstr(labelNames);
+elseif iscategorical(labelNames)
   labelNames = cellstr(labelNames);
 end
 labelNames = labelNames(:);
@@ -54,7 +62,12 @@ knownColors = [ ...
 nLabel = numel(labelNames);
 colors = repmat([0.55 0.55 0.55], nLabel, 1);
 for iLabel = 1:nLabel
-  labelName = strtrim(labelNames{iLabel});
+  if isempty(labelNames{iLabel})
+    warning('colors_for_bout_labels:UnknownLabel', ...
+      'No color assigned for an empty/unknown behavior; using gray.');
+    continue;
+  end
+  labelName = strtrim(char(labelNames{iLabel}));
   matchIdx = find(strcmpi(knownNames, labelName), 1);
   if isempty(matchIdx)
     warning('colors_for_bout_labels:UnknownLabel', ...
