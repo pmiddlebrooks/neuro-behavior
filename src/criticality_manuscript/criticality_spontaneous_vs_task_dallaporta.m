@@ -1,43 +1,124 @@
-function out = criticality_spontaneous_vs_task_dallaporta(opts)
-% CRITICALITY_SPONTANEOUS_VS_TASK_DALLAPORTA - Avalanches vs synchrony
+%%
+% Criticality Spontaneous vs Task, Dalla Porta avalanche analysis
 %
 % Variables:
-%   opts - Optional struct. Missing fields use the defaults below.
-%     .subjectName, .taskTypes - Same subject/task selection as
-%         criticality_spontaneous_vs_task.m
-%     .collectStart, .collectEnd - Analysis range in seconds
-%     .avWindow - Nonoverlapping avalanche / synchrony window (s)
-%     .corrBinSize - Spike bin width for pairwise correlations (s)
-%     .nSyncBins - Number of synchrony bins spanning observed <rho>
-%     .brainArea, .brainAreaCombinations, .areasToPlot
-%     .powerLawFitMethod - Default 'plfit2023'
-%     .plotResults, .saveResults, .useSessionCache, .forceRecompute
+%   subjectName, taskTypes - Same subject/task selection as
+%       criticality_spontaneous_vs_task.m
+%   collectStart, collectEnd - Analysis range in seconds
+%   avWindow - Nonoverlapping avalanche / synchrony window (s)
+%   corrBinSize - Spike bin width for pairwise correlations (s)
+%   nSyncBins - Number of synchrony bins spanning observed <rho>
+%   brainArea, brainAreaCombinations, areasToPlot
+%   powerLawFitMethod - 'plfit2023' (current pipeline) or 'dallaporta'
+%       (paper MLE with fixed size/duration bounds)
+%   sizeFitMin, sizeFitMax, durFitMin, durFitMax - Used when
+%       powerLawFitMethod is 'dallaporta' (paper: 3/35 and 2/18)
+%   plotResults, saveResults, useSessionCache, forceRecompute
 %
 % Goal:
-%   Reassess spontaneous vs task avalanches with Dalla Porta et al. 2026
-%   detection settings: independent 5-s windows, per-window mean-ISI bin
-%   width, empty-bin threshold, and grouping by mean pairwise correlation.
-%   Power-law exponents and DCC use the current plfit2023 pipeline.
+%   Population wrapper around session_av_dallaporta.m. Loop the selected
+%   sessions, call the single-session function with plotResults false,
+%   then plot DCC / tau / alpha vs synchrony by session type.
 %   Spontaneous sessions keep awake epochs only. Task sessions use the
 %   full collect range (no engagement split). d2 / PRG are not run.
-%
-% Returns:
-%   out - Struct with sessionResults, plotData, opts, and saved file paths
-%
-% Usage:
-%   out = criticality_spontaneous_vs_task_dallaporta();
-%   out = criticality_spontaneous_vs_task_dallaporta(struct('collectEnd', 600));
 
-if nargin < 1 || isempty(opts)
-  opts = struct();
-end
-opts = fill_dallaporta_opts(opts);
+%% Configuration
+subjectName = 'ey9166';
+taskTypes = {'interval'};  % one or more of 'reach', 'interval', 'semicircle'
+dataSource = 'spikes';
+collectStart = [];
+collectEnd = 180 * 60;
+% collectEnd = [];  % [] = full session
+avWindow = 10;              % nonoverlapping window (s); paper uses 5
+corrBinSize = 0.04;        % pairwise-correlation bin width (s); paper uses 0.02
+mexicanHatSigma1 = 0.100;  % Mexican-hat Gaussian SD (s)
+mexicanHatSigma2 = 0.400;
+nSyncBins = 30;
+minSpikesPerWindow = 10;
+nMinNeurons = 10;
 
+% Paths first — needed by default_manuscript_brain_area_combinations
 setup_criticality_manuscript_paths('criticality_spontaneous_vs_task_dallaporta');
-set_manuscript_av_window([]);
 paths = get_paths();
-[~, plfit2023Path] = resolve_power_law_paths('', opts.plfit2023Path);
+set_manuscript_av_window([]);
+
+brainArea = 'M23M56';
+% brainArea = 'M56';
+% brainArea = 'VS';
+brainAreaCombinations = default_manuscript_brain_area_combinations();
+areasToPlot = {};
+
+powerLawFitMethod = 'plfit2023';  % 'plfit2023' or 'dallaporta'
+% powerLawFitMethod = 'dallaporta';
+sizeFitMin = 3;
+sizeFitMax = 35;
+durFitMin = 2;
+durFitMax = 18;
+gofThreshold = 0.8;
+compareTailModels = false;
+avalancheDetectionMode = 'meanIsiZero';
+plfit2023Path = '';
+restrictToAwake = false;
+useSessionCache = true;
+forceRecompute = false;
+plotResults = true;  % population figures; session_av_dallaporta is called with plotResults false
+saveResults = true;
+plotSynchronyHistogram = true;
+
+taskTypes = normalize_dallaporta_task_types(taskTypes);
+if isempty(subjectName)
+  error('Set subjectName to a subject in spontaneous_session_list / the task session list.');
+end
+if ~(isscalar(avWindow) && isfinite(avWindow) && avWindow > 0)
+  error('avWindow must be a positive scalar (seconds).');
+end
+if ~(isscalar(nSyncBins) && nSyncBins >= 1)
+  error('nSyncBins must be a positive integer.');
+end
+nSyncBins = round(nSyncBins);
+powerLawFitMethod = normalize_dallaporta_fit_method(powerLawFitMethod);
+if strcmp(powerLawFitMethod, 'dallaporta')
+  if ~(sizeFitMin < sizeFitMax && durFitMin < durFitMax)
+    error('Dalla Porta fit bounds must satisfy sizeFitMin < sizeFitMax and durFitMin < durFitMax.');
+  end
+end
+
+opts = struct();
+opts.subjectName = subjectName;
+opts.taskTypes = taskTypes;
+opts.dataSource = dataSource;
+opts.collectStart = collectStart;
+opts.collectEnd = collectEnd;
+opts.avWindow = avWindow;
+opts.corrBinSize = corrBinSize;
+opts.mexicanHatSigma1 = mexicanHatSigma1;
+opts.mexicanHatSigma2 = mexicanHatSigma2;
+opts.nSyncBins = nSyncBins;
+opts.minSpikesPerWindow = minSpikesPerWindow;
+opts.nMinNeurons = nMinNeurons;
+opts.brainArea = brainArea;
+opts.brainAreaCombinations = brainAreaCombinations;
+opts.areasToPlot = areasToPlot;
+opts.powerLawFitMethod = powerLawFitMethod;
+opts.sizeFitMin = sizeFitMin;
+opts.sizeFitMax = sizeFitMax;
+opts.durFitMin = durFitMin;
+opts.durFitMax = durFitMax;
+opts.gofThreshold = gofThreshold;
+opts.compareTailModels = compareTailModels;
+opts.avalancheDetectionMode = avalancheDetectionMode;
 opts.plfit2023Path = plfit2023Path;
+opts.restrictToAwake = restrictToAwake;
+opts.useSessionCache = useSessionCache;
+opts.forceRecompute = forceRecompute;
+opts.plotResults = plotResults;
+opts.saveResults = saveResults;
+opts.plotSynchronyHistogram = plotSynchronyHistogram;
+
+if strcmpi(opts.powerLawFitMethod, 'plfit2023')
+  [~, plfit2023Path] = resolve_power_law_paths('', opts.plfit2023Path);
+  opts.plfit2023Path = plfit2023Path;
+end
 
 sessionTypes = order_manuscript_session_types([{'spontaneous'}, opts.taskTypes]);
 sessionTable = build_dallaporta_session_table(sessionTypes);
@@ -48,6 +129,9 @@ if height(sessionTable) == 0
 end
 
 print_dallaporta_run_header(opts, sessionTypes, sessionTable);
+
+sessionOpts = opts;
+sessionOpts.plotResults = false;
 
 sessionResults = repmat(empty_dallaporta_session_result(), height(sessionTable), 1);
 for iSess = 1:height(sessionTable)
@@ -74,8 +158,8 @@ for iSess = 1:height(sessionTable)
   end
 
   try
-    sessionResults(iSess) = analyze_dallaporta_session( ...
-      sessionType, sessionName, subjectName, opts);
+    sessionResults(iSess) = session_av_dallaporta( ...
+      sessionType, sessionName, subjectName, sessionOpts);
     sessionResults(iSess).success = true;
   catch ME
     sessionResults(iSess).success = false;
@@ -84,7 +168,6 @@ for iSess = 1:height(sessionTable)
     continue;
   end
 
-  print_dallaporta_session_summary(sessionResults(iSess));
   if opts.useSessionCache
     cacheParams = dallaporta_cache_params(opts);
     sessionResult = sessionResults(iSess); %#ok<NASGU>
@@ -115,72 +198,21 @@ if opts.saveResults
 end
 
 fprintf('\n=== Dalla Porta avalanche analysis done ===\n');
-end
 
-function opts = fill_dallaporta_opts(opts)
-% FILL_DALLAPORTA_OPTS - Defaults for the Dalla Porta avalanche runner
-%
-% Variables:
-%   opts - User struct; empty collectStart / collectEnd are preserved
-%
-% Goal:
-%   Fill missing analysis, fitting, cache, and plot fields.
+%% Local functions
 
-if nargin < 1 || isempty(opts)
-  opts = struct();
+function fitMethod = normalize_dallaporta_fit_method(fitMethod)
+% NORMALIZE_DALLAPORTA_FIT_METHOD - Accept current or paper fit names
+fitMethod = lower(strtrim(char(fitMethod)));
+if any(strcmp(fitMethod, {'dallaporta', 'paper', 'mle'}))
+  fitMethod = 'dallaporta';
+  return;
 end
-
-preserveCollectStartEmpty = isfield(opts, 'collectStart') && isempty(opts.collectStart);
-preserveCollectEndEmpty = isfield(opts, 'collectEnd') && isempty(opts.collectEnd);
-
-defaults = struct();
-defaults.subjectName = 'ey9387';
-defaults.taskTypes = {'interval'};
-defaults.dataSource = 'spikes';
-defaults.collectStart = [];
-defaults.collectEnd = 120 * 60;
-defaults.avWindow = 5;
-defaults.corrBinSize = 0.02;
-defaults.mexicanHatSigma1 = 0.100;
-defaults.mexicanHatSigma2 = 0.400;
-defaults.nSyncBins = 30;
-defaults.minSpikesPerWindow = 10;
-defaults.nMinNeurons = 10;
-defaults.brainArea = 'M23M56';
-defaults.brainAreaCombinations = default_manuscript_brain_area_combinations();
-defaults.areasToPlot = {};
-defaults.powerLawFitMethod = 'plfit2023';
-defaults.gofThreshold = 0.8;
-defaults.compareTailModels = false;
-defaults.avalancheDetectionMode = 'meanIsiZero';
-defaults.plfit2023Path = '';
-defaults.restrictToAwake = true;
-defaults.useSessionCache = true;
-defaults.forceRecompute = false;
-defaults.plotResults = true;
-defaults.saveResults = true;
-defaults.plotSynchronyHistogram = true;
-
-opts = merge_struct_defaults(opts, defaults);
-if preserveCollectStartEmpty
-  opts.collectStart = [];
+if strcmp(fitMethod, 'plfit2023')
+  return;
 end
-if preserveCollectEndEmpty
-  opts.collectEnd = [];
-end
-
-opts.taskTypes = normalize_dallaporta_task_types(opts.taskTypes);
-if isempty(opts.subjectName)
-  error('criticality_spontaneous_vs_task_dallaporta:MissingSubject', ...
-    'Set subjectName to a subject in the manuscript session lists.');
-end
-if ~(isscalar(opts.avWindow) && isfinite(opts.avWindow) && opts.avWindow > 0)
-  error('avWindow must be a positive scalar (seconds).');
-end
-if ~(isscalar(opts.nSyncBins) && opts.nSyncBins >= 1)
-  error('nSyncBins must be a positive integer.');
-end
-opts.nSyncBins = round(opts.nSyncBins);
+error(['powerLawFitMethod must be ''plfit2023'' (current pipeline) or ', ...
+  '''dallaporta'' (paper MLE). Got "%s".'], fitMethod);
 end
 
 function taskTypes = normalize_dallaporta_task_types(taskTypes)
@@ -256,211 +288,15 @@ end
 fprintf('Window: %.3g s nonoverlapping; corr bin %.3g s; %d synchrony bins\n', ...
   opts.avWindow, opts.corrBinSize, opts.nSyncBins);
 fprintf('Avalanche bin: per-window mean population ISI; empty-bin threshold\n');
-fprintf('Power-law fit: %s\n', opts.powerLawFitMethod);
+if strcmp(opts.powerLawFitMethod, 'dallaporta')
+  fprintf(['Power-law fit: dallaporta MLE; size [%.0f, %.0f], ', ...
+    'duration [%.0f, %.0f]\n'], ...
+    opts.sizeFitMin, opts.sizeFitMax, opts.durFitMin, opts.durFitMax);
+else
+  fprintf('Power-law fit: %s (estimated xmin/xmax)\n', opts.powerLawFitMethod);
+end
 fprintf('Brain area: %s\n', char(opts.brainArea));
 fprintf('Spontaneous: awake epochs only. Tasks: full collect, no engagement split.\n');
-end
-
-function sessionResult = analyze_dallaporta_session(sessionType, sessionName, subjectName, opts)
-% ANALYZE_DALLAPORTA_SESSION - Window, synchrony, avalanches, and bin fits
-%
-% Variables:
-%   sessionType, sessionName, subjectName - Session identity
-%   opts - Filled runner options
-%
-% Goal:
-%   Load one session, tile 5-s windows, compute <rho> and avalanches in
-%   each window, then fit power laws in each synchrony bin.
-
-sessionResult = empty_dallaporta_session_result();
-sessionResult.sessionType = sessionType;
-sessionResult.sessionName = sessionName;
-sessionResult.subjectName = subjectName;
-
-loadOpts = neuro_behavior_options;
-loadOpts.collectStart = opts.collectStart;
-if isempty(loadOpts.collectStart)
-  loadOpts.collectStart = 0;
-end
-loadOpts.collectEnd = opts.collectEnd;
-loadArgs = {'opts', loadOpts, 'sessionName', sessionName};
-if any(strcmpi(sessionType, {'spontaneous', 'interval', 'semicircle'}))
-  loadArgs = [loadArgs, {'subjectName', subjectName}]; %#ok<AGROW>
-end
-dataStruct = load_session_data(sessionType, opts.dataSource, loadArgs{:});
-dataStruct.sessionType = sessionType;
-dataStruct.sessionName = sessionName;
-dataStruct.subjectName = subjectName;
-
-[dataStruct, areaOk] = apply_manuscript_brain_area_selection( ...
-  dataStruct, opts.brainArea, opts.brainAreaCombinations, true);
-if ~areaOk
-  error('Brain area "%s" is not available in this session.', char(opts.brainArea));
-end
-
-collectStart = loadOpts.collectStart;
-collectEnd = resolve_dallaporta_collect_end(dataStruct, collectStart, opts.collectEnd);
-sessionResult.collectStart = collectStart;
-sessionResult.collectEnd = collectEnd;
-
-timeRange = [collectStart, collectEnd];
-awakeConfig = struct('restrictToAwake', opts.restrictToAwake);
-[awakeSegments, applyAwakeFilter] = resolve_spontaneous_awake_segments( ...
-  dataStruct, awakeConfig, timeRange);
-if applyAwakeFilter
-  segments = awakeSegments;
-  if isempty(segments)
-    error('Spontaneous session has no awake epochs in [%.1f, %.1f] s.', ...
-      collectStart, collectEnd);
-  end
-else
-  segments = struct('start', collectStart, 'end', collectEnd);
-end
-sessionResult.applyAwakeFilter = applyAwakeFilter;
-sessionResult.segments = segments;
-
-windows = tile_dallaporta_windows(segments, opts.avWindow);
-sessionResult.nWindowsTiled = numel(windows);
-if isempty(windows)
-  error('No complete %.3g-s windows in the analysis range.', opts.avWindow);
-end
-
-areaIdxList = resolve_dallaporta_area_indices(dataStruct, opts);
-if isempty(areaIdxList)
-  error('No brain areas meet nMinNeurons = %d.', opts.nMinNeurons);
-end
-
-kernel = mexican_hat_kernel(opts.corrBinSize, opts.mexicanHatSigma1, opts.mexicanHatSigma2);
-avConfig = make_dallaporta_av_config(opts);
-
-sessionResult.areas = dataStruct.areas(areaIdxList);
-sessionResult.areaResults = repmat(empty_dallaporta_area_result(), numel(areaIdxList), 1);
-
-for iArea = 1:numel(areaIdxList)
-  areaIdx = areaIdxList(iArea);
-  areaName = dataStruct.areas{areaIdx};
-  neuronIds = dataStruct.idLabel{areaIdx};
-  fprintf('  Area %s: %d neurons, %d windows\n', areaName, numel(neuronIds), numel(windows));
-
-  convMat = convolve_binned_spike_matrix( ...
-    dataStruct, neuronIds, timeRange, opts.corrBinSize, kernel);
-  corrBinCenters = collectStart + ((1:size(convMat, 1)) - 0.5) * opts.corrBinSize;
-
-  areaResult = empty_dallaporta_area_result();
-  areaResult.areaName = areaName;
-  areaResult.nNeurons = numel(neuronIds);
-  areaResult.windows = repmat(empty_dallaporta_window_result(), numel(windows), 1);
-
-  for iWin = 1:numel(windows)
-    winStart = windows(iWin).start;
-    winEnd = windows(iWin).end;
-    winResult = analyze_dallaporta_window( ...
-      dataStruct, neuronIds, winStart, winEnd, convMat, corrBinCenters, ...
-      opts, avConfig);
-    areaResult.windows(iWin) = winResult;
-  end
-
-  areaResult = group_and_fit_dallaporta_sync_bins(areaResult, opts, avConfig);
-  sessionResult.areaResults(iArea) = areaResult;
-end
-end
-
-function collectEnd = resolve_dallaporta_collect_end(dataStruct, collectStart, collectEnd)
-% RESOLVE_DALLAPORTA_COLLECT_END - Clip requested end to available spikes
-if isempty(collectEnd)
-  if isfield(dataStruct, 'spikeTimes') && ~isempty(dataStruct.spikeTimes)
-    collectEnd = max(dataStruct.spikeTimes);
-  else
-    error('collectEnd is empty and session spike times are unavailable.');
-  end
-end
-if isfield(dataStruct, 'spikeTimes') && ~isempty(dataStruct.spikeTimes)
-  collectEnd = min(collectEnd, max(dataStruct.spikeTimes));
-end
-if ~(collectEnd > collectStart)
-  error('collectEnd (%.3f) must be greater than collectStart (%.3f).', ...
-    collectEnd, collectStart);
-end
-end
-
-function windows = tile_dallaporta_windows(segments, avWindow)
-% TILE_DALLAPORTA_WINDOWS - Nonoverlapping windows inside each segment
-%
-% Variables:
-%   segments - Struct array with .start and .end (s)
-%   avWindow - Window length (s)
-%
-% Goal:
-%   Tile each awake / collect segment independently and drop leftover tails.
-
-windows = struct('start', {}, 'end', {});
-for iSeg = 1:numel(segments)
-  winStart = segments(iSeg).start;
-  % 1 ms slack keeps a final window when collectEnd is a few samples short
-  while winStart + avWindow <= segments(iSeg).end + 1e-3
-    windows(end + 1).start = winStart; %#ok<AGROW>
-    windows(end).end = min(winStart + avWindow, segments(iSeg).end);
-    winStart = winStart + avWindow;
-  end
-end
-end
-
-function areaIdxList = resolve_dallaporta_area_indices(dataStruct, opts)
-% RESOLVE_DALLAPORTA_AREA_INDICES - Areas to analyze after brain-area selection
-if isfield(dataStruct, 'areasToTest') && ~isempty(dataStruct.areasToTest)
-  candidateIdx = dataStruct.areasToTest(:)';
-else
-  candidateIdx = 1:numel(dataStruct.areas);
-end
-if ~isempty(opts.areasToPlot)
-  keep = false(size(candidateIdx));
-  for i = 1:numel(candidateIdx)
-    keep(i) = any(strcmp(dataStruct.areas{candidateIdx(i)}, opts.areasToPlot));
-  end
-  candidateIdx = candidateIdx(keep);
-end
-
-areaIdxList = [];
-for i = 1:numel(candidateIdx)
-  areaIdx = candidateIdx(i);
-  if areaIdx < 1 || areaIdx > numel(dataStruct.areas)
-    continue;
-  end
-  nNeurons = numel(dataStruct.idLabel{areaIdx});
-  if nNeurons >= opts.nMinNeurons
-    areaIdxList(end + 1) = areaIdx; %#ok<AGROW>
-  else
-    fprintf('  Skipping %s: %d neurons < nMinNeurons %d\n', ...
-      dataStruct.areas{areaIdx}, nNeurons, opts.nMinNeurons);
-  end
-end
-end
-
-function kernel = mexican_hat_kernel(binSize, sigma1, sigma2)
-% MEXICAN_HAT_KERNEL - Difference of two zero-mean Gaussians
-%
-% Variables:
-%   binSize - Correlation bin width (s)
-%   sigma1, sigma2 - Gaussian SDs (s); paper uses 0.100 and 0.400
-%
-% Goal:
-%   Build the Fontenele / Dalla Porta Mexican-hat kernel on the 20-ms grid.
-
-halfWidth = 4 * max(sigma1, sigma2);
-t = (-halfWidth:binSize:halfWidth)';
-gauss1 = exp(-(t .^ 2) / (2 * sigma1 ^ 2)) / (sigma1 * sqrt(2 * pi));
-gauss2 = exp(-(t .^ 2) / (2 * sigma2 ^ 2)) / (sigma2 * sqrt(2 * pi));
-kernel = gauss1 - gauss2;
-end
-
-function convMat = convolve_binned_spike_matrix(dataStruct, neuronIds, timeRange, binSize, kernel)
-% CONVOLVE_BINNED_SPIKE_MATRIX - 20-ms counts convolved with the Mexican hat
-binnedMat = bin_spikes(dataStruct.spikeTimes, dataStruct.spikeClusters, ...
-  neuronIds, timeRange, binSize);
-convMat = zeros(size(binnedMat));
-for iNeuron = 1:size(binnedMat, 2)
-  convMat(:, iNeuron) = conv(double(binnedMat(:, iNeuron)), kernel, 'same');
-end
 end
 
 function avConfig = make_dallaporta_av_config(opts)
@@ -468,114 +304,16 @@ function avConfig = make_dallaporta_av_config(opts)
 avConfig = struct();
 avConfig.avalancheDetectionMode = 'meanIsiZero';
 avConfig.thresholdFlag = 0;
-avConfig.avWindow = [];  % detection is already per 5-s window; do not retile
+avConfig.avWindow = [];  % detection is already per window; do not retile
 avConfig.powerLawFitMethod = opts.powerLawFitMethod;
 avConfig.gofThreshold = opts.gofThreshold;
 avConfig.compareTailModels = opts.compareTailModels;
 avConfig.plfit2023Path = opts.plfit2023Path;
+avConfig.sizeFitMin = opts.sizeFitMin;
+avConfig.sizeFitMax = opts.sizeFitMax;
+avConfig.durFitMin = opts.durFitMin;
+avConfig.durFitMax = opts.durFitMax;
 avConfig.useSubsampling = false;
-end
-
-function winResult = analyze_dallaporta_window(dataStruct, neuronIds, winStart, winEnd, ...
-    convMat, corrBinCenters, opts, avConfig)
-% ANALYZE_DALLAPORTA_WINDOW - Synchrony and avalanches in one 5-s window
-%
-% Variables:
-%   dataStruct - Session spikes
-%   neuronIds - Area neuron IDs
-%   winStart, winEnd - Window edges (s)
-%   convMat, corrBinCenters - Precomputed convolved 20-ms traces
-%   opts, avConfig - Detection and fitting settings
-%
-% Goal:
-%   Compute <rho> and detect avalanches independently in this window.
-%   Bin width is the mean ISI of the pooled spikes in the window.
-
-winResult = empty_dallaporta_window_result();
-winResult.start = winStart;
-winResult.end = winEnd;
-
-inPop = ismember(dataStruct.spikeClusters, neuronIds);
-inWin = dataStruct.spikeTimes >= winStart & dataStruct.spikeTimes < winEnd;
-winResult.nSpikes = nnz(inPop & inWin);
-if winResult.nSpikes < opts.minSpikesPerWindow
-  winResult.skipReason = 'tooFewSpikes';
-  return;
-end
-
-binMask = corrBinCenters >= winStart & corrBinCenters < winEnd;
-if nnz(binMask) < 3
-  winResult.skipReason = 'tooFewCorrBins';
-  return;
-end
-winResult.rho = mean_pairwise_corr_off_diagonal(convMat(binMask, :));
-if ~isfinite(winResult.rho)
-  winResult.skipReason = 'undefinedRho';
-  return;
-end
-
-winResult.binSize = population_mean_isi_bin_size( ...
-  dataStruct.spikeTimes, dataStruct.spikeClusters, neuronIds, [winStart, winEnd]);
-aDataMat = bin_spikes(dataStruct.spikeTimes, dataStruct.spikeClusters, ...
-  neuronIds, [winStart, winEnd], winResult.binSize);
-[sizes, durations, hasAvalanches] = compute_avalanche_sizes_durations_from_binned( ...
-  aDataMat, avConfig);
-winResult.hasAvalanches = hasAvalanches;
-if hasAvalanches
-  winResult.sizes = sizes(:);
-  winResult.durations = durations(:);
-  winResult.nAvalanches = numel(sizes);
-end
-winResult.valid = true;
-end
-
-function rhoMean = mean_pairwise_corr_off_diagonal(convMat)
-% MEAN_PAIRWISE_CORR_OFF_DIAGONAL - Mean pairwise Pearson correlation
-%
-% Variables:
-%   convMat - [nBins x nNeurons] Mexican-hat convolved activity
-%
-% Goal:
-%   Match the paper / notebook: Pearson correlations, mask values >= 0.99
-%   (including the diagonal), then average the remaining pairs.
-
-rhoMean = nan;
-if size(convMat, 2) < 2 || size(convMat, 1) < 3
-  return;
-end
-corrMat = corrcoef(convMat);
-corrMat(corrMat >= 0.99) = nan;
-rhoMean = mean(corrMat(:), 'omitnan');
-end
-
-function areaResult = group_and_fit_dallaporta_sync_bins(areaResult, opts, avConfig)
-% GROUP_AND_FIT_DALLAPORTA_SYNC_BINS - Pool window avalanches by <rho>
-%
-% Variables:
-%   areaResult - Window-level rho, sizes, and durations
-%   opts - nSyncBins and fit settings
-%   avConfig - Power-law fit config
-%
-% Goal:
-%   Assign valid windows to 30 bins spanning the observed synchrony range,
-%   pool avalanches in each bin, and fit tau / alpha / DCC.
-
-validMask = false(numel(areaResult.windows), 1);
-rhoVals = nan(numel(areaResult.windows), 1);
-for iWin = 1:numel(areaResult.windows)
-  validMask(iWin) = areaResult.windows(iWin).valid && isfinite(areaResult.windows(iWin).rho);
-  rhoVals(iWin) = areaResult.windows(iWin).rho;
-end
-areaResult.nValidWindows = nnz(validMask);
-areaResult.rho = rhoVals;
-if areaResult.nValidWindows < 1
-  areaResult.syncBins = empty_dallaporta_sync_bin_result(opts.nSyncBins);
-  return;
-end
-
-binEdges = synchrony_bin_edges(rhoVals(validMask), opts.nSyncBins);
-areaResult.syncBinEdges = binEdges;
-areaResult.syncBins = fit_dallaporta_sync_bins(areaResult.windows, validMask, binEdges, avConfig);
 end
 
 function binEdges = synchrony_bin_edges(rhoVals, nSyncBins)
@@ -638,7 +376,7 @@ for iBin = 1:nBins
   end
 
   try
-    plMetrics = avalanche_power_law_metrics(sizes, durations, avConfig);
+    plMetrics = fit_dallaporta_bin_metrics(sizes, durations, avConfig);
   catch
     continue;
   end
@@ -650,6 +388,160 @@ for iBin = 1:nBins
   end
   syncBins.decades(iBin) = plMetrics.decades;
 end
+end
+
+function plMetrics = fit_dallaporta_bin_metrics(sizes, durations, avConfig)
+% FIT_DALLAPORTA_BIN_METRICS - Dispatch current or paper power-law fits
+%
+% Variables:
+%   sizes, durations - Pooled avalanches in one synchrony bin
+%   avConfig - powerLawFitMethod and optional paper fit bounds
+%
+% Goal:
+%   plfit2023 keeps the current estimated-range pipeline. dallaporta uses
+%   the paper's discrete MLE on fixed [xmin, xmax] bounds.
+
+fitMethod = 'plfit2023';
+if isfield(avConfig, 'powerLawFitMethod') && ~isempty(avConfig.powerLawFitMethod)
+  fitMethod = lower(strtrim(char(avConfig.powerLawFitMethod)));
+end
+if strcmp(fitMethod, 'dallaporta')
+  plMetrics = fit_dallaporta_paper_metrics(sizes, durations, avConfig);
+else
+  plMetrics = avalanche_power_law_metrics(sizes, durations, avConfig);
+end
+end
+
+function plMetrics = fit_dallaporta_paper_metrics(sizes, durations, avConfig)
+% FIT_DALLAPORTA_PAPER_METRICS - Fixed-bound MLE and <S>(T) scaling
+%
+% Variables:
+%   sizes, durations - Avalanche samples
+%   avConfig - sizeFitMin/Max and durFitMin/Max (paper defaults 3/35, 2/18)
+%
+% Goal:
+%   Match Dalla Porta et al. 2026: discrete MLE on truncated integer
+%   power laws, then fit <S>(T) ~ T^gamma on the duration fit range.
+
+plMetrics = struct('tau', nan, 'alpha', nan, 'paramSD', nan, 'decades', nan, ...
+  'minavS', nan, 'maxavS', nan, 'minavD', nan, 'maxavD', nan);
+
+sizeMin = 3;
+sizeMax = 35;
+durMin = 2;
+durMax = 18;
+if isfield(avConfig, 'sizeFitMin') && isfinite(avConfig.sizeFitMin)
+  sizeMin = avConfig.sizeFitMin;
+end
+if isfield(avConfig, 'sizeFitMax') && isfinite(avConfig.sizeFitMax)
+  sizeMax = avConfig.sizeFitMax;
+end
+if isfield(avConfig, 'durFitMin') && isfinite(avConfig.durFitMin)
+  durMin = avConfig.durFitMin;
+end
+if isfield(avConfig, 'durFitMax') && isfinite(avConfig.durFitMax)
+  durMax = avConfig.durFitMax;
+end
+
+plMetrics.minavS = sizeMin;
+plMetrics.maxavS = sizeMax;
+plMetrics.minavD = durMin;
+plMetrics.maxavD = durMax;
+plMetrics.tau = discrete_truncated_power_law_mle(sizes, sizeMin, sizeMax);
+plMetrics.alpha = discrete_truncated_power_law_mle(durations, durMin, durMax);
+if sizeMin > 0 && sizeMax > sizeMin
+  plMetrics.decades = log10(sizeMax / sizeMin);
+end
+plMetrics.paramSD = fit_dallaporta_size_given_duration(sizes, durations, durMin, durMax);
+end
+
+function tau = discrete_truncated_power_law_mle(values, xmin, xmax)
+% DISCRETE_TRUNCATED_POWER_LAW_MLE - Paper MLE for integer avalanches
+%
+% Variables:
+%   values - Avalanche sizes or durations
+%   xmin, xmax - Inclusive truncated fit range
+%
+% Goal:
+%   Maximize the discrete truncated power-law likelihood used in the
+%   Dalla Porta notebook: tau in [1, 5], refined to 1e-3.
+
+tau = nan;
+if nargin < 3 || ~(isfinite(xmin) && isfinite(xmax) && xmax >= xmin)
+  return;
+end
+
+z = round(values(:));
+z = z(isfinite(z) & z >= xmin & z <= xmax);
+nZ = numel(z);
+if nZ < 2
+  return;
+end
+
+allZ = (xmin:xmax)';
+sumLogZ = sum(log(z));
+tauRange = [1, 5];
+nIterations = 3;
+taus = [];
+tauIdx = 1;
+
+for iIteration = 1:nIterations
+  spacing = 10^(-iIteration);
+  if iIteration == 1
+    taus = tauRange(1):spacing:tauRange(2);
+  elseif tauIdx <= 1
+    taus = taus(1):spacing:taus(min(2, numel(taus)));
+  elseif tauIdx >= numel(taus)
+    taus = taus(max(1, numel(taus) - 1)):spacing:taus(end);
+  else
+    taus = taus(tauIdx - 1):spacing:taus(tauIdx + 1);
+  end
+
+  % L(tau) = -n log(sum_{x=xmin}^{xmax} x^{-tau}) - tau sum(log z)
+  logNorm = log(sum(allZ .^ (-taus), 1));
+  logLik = -nZ * logNorm - taus * sumLogZ;
+  [~, tauIdx] = max(logLik);
+end
+
+tau = taus(tauIdx);
+end
+
+function gammaHat = fit_dallaporta_size_given_duration(sizes, durations, durMin, durMax)
+% FIT_DALLAPORTA_SIZE_GIVEN_DURATION - Slope of <S>(T) on the duration range
+%
+% Variables:
+%   sizes, durations - Paired avalanche samples
+%   durMin, durMax - Duration bounds used for the paper alpha fit
+%
+% Goal:
+%   Estimate 1/(sigma nu z) by fitting log10(<S>) vs log10(T).
+
+gammaHat = nan;
+sizes = sizes(:);
+durations = durations(:);
+keep = isfinite(sizes) & isfinite(durations) & sizes > 0 & durations > 0 ...
+  & durations >= durMin & durations <= durMax;
+sizes = sizes(keep);
+durations = durations(keep);
+if numel(sizes) < 2
+  return;
+end
+
+uniqueDur = unique(durations);
+if numel(uniqueDur) < 2
+  return;
+end
+meanSize = zeros(size(uniqueDur));
+for iDur = 1:numel(uniqueDur)
+  meanSize(iDur) = mean(sizes(durations == uniqueDur(iDur)));
+end
+validMean = isfinite(meanSize) & meanSize > 0;
+if nnz(validMean) < 2
+  return;
+end
+
+coeff = polyfit(log10(uniqueDur(validMean)), log10(meanSize(validMean)), 1);
+gammaHat = coeff(1);
 end
 
 function plotData = aggregate_dallaporta_plot_data(sessionResults, sessionTypes, opts)
@@ -797,7 +689,7 @@ for iArea = 1:numel(plotData.areas)
     sprintf('metrics_vs_sync_%s', areaKey), plotConfig);
   figFile = fullfile(outDir, [figBase, '.png']);
   exportgraphics(fig, figFile, 'Resolution', 150);
-  close(fig);
+  % close(fig);
   figureFiles{end + 1} = figFile; %#ok<AGROW>
   fprintf('Saved %s\n', figFile);
 
@@ -818,7 +710,7 @@ for iArea = 1:numel(plotData.areas)
       sprintf('sync_hist_%s', areaKey), plotConfig);
     histFile = fullfile(outDir, [histBase, '.png']);
     exportgraphics(histFig, histFile, 'Resolution', 150);
-    close(histFig);
+    % close(histFig);
     figureFiles{end + 1} = histFile; %#ok<AGROW>
     fprintf('Saved %s\n', histFile);
   end
@@ -918,8 +810,9 @@ function fileTag = dallaporta_file_tag(opts)
 % DALLAPORTA_FILE_TAG - Filename stem for this subject / task set
 taskTag = strjoin(cellfun(@(t) matlab.lang.makeValidName(char(t)), ...
   opts.taskTypes, 'UniformOutput', false), '_');
-fileTag = sprintf('spont_vs_%s_%s_dallaporta', taskTag, ...
-  matlab.lang.makeValidName(char(opts.subjectName)));
+fileTag = sprintf('spont_vs_%s_%s_dallaporta_%s', taskTag, ...
+  matlab.lang.makeValidName(char(opts.subjectName)), ...
+  matlab.lang.makeValidName(char(opts.powerLawFitMethod)));
 end
 
 function cacheFile = dallaporta_session_cache_file(paths, opts, sessionType, subjectName, sessionName)
@@ -947,6 +840,10 @@ cacheParams.minSpikesPerWindow = opts.minSpikesPerWindow;
 cacheParams.nMinNeurons = opts.nMinNeurons;
 cacheParams.brainArea = opts.brainArea;
 cacheParams.powerLawFitMethod = opts.powerLawFitMethod;
+cacheParams.sizeFitMin = opts.sizeFitMin;
+cacheParams.sizeFitMax = opts.sizeFitMax;
+cacheParams.durFitMin = opts.durFitMin;
+cacheParams.durFitMax = opts.durFitMax;
 cacheParams.restrictToAwake = opts.restrictToAwake;
 end
 
@@ -997,6 +894,7 @@ sessionResult.nWindowsTiled = 0;
 sessionResult.areas = {};
 sessionResult.areaResults = empty_dallaporta_area_result();
 sessionResult.areaResults = sessionResult.areaResults([]);
+sessionResult.figureFiles = {};
 end
 
 function areaResult = empty_dallaporta_area_result()
